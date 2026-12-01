@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include "gx_window_layout.h"
 #include "sms_gx/gx_menu_layout.h"
 #include "sms_gx/gx_radar_layout.h"
@@ -149,6 +150,31 @@ inline RadarLayout radarLayout(int width, float tall, RadarPlace::Value place, f
     } else if (capacity(rightGap) < radius) {
         const HudBounds inset{safe.left, rightGap.top, fludd.left - radarGap, safe.bottom};
         if (capacity(inset) > capacity(rightGap)) lane = inset;
+    }
+    if (twice && capacity(lane) < radius) {
+        // With Double the counters can extend below the top of FLUDD. When
+        // that closes the preferred lane, look for a clear rectangle beside
+        // the meters instead of collapsing the radar to a zero-radius point.
+        const HudBounds meters[] = {health, fludd, counters, lives};
+        const float lefts[] = {safe.left, health.right + radarGap, fludd.right + radarGap,
+                              counters.right + radarGap, lives.right + radarGap};
+        const float rights[] = {safe.right, health.left - radarGap, fludd.left - radarGap,
+                               counters.left - radarGap, lives.left - radarGap};
+        const float tops[] = {safe.top, health.bottom + radarGap, fludd.bottom + radarGap,
+                             counters.bottom + radarGap, lives.bottom + radarGap};
+        const float bottoms[] = {safe.bottom, health.top - radarGap, fludd.top - radarGap,
+                                counters.top - radarGap, lives.top - radarGap};
+        for (float left : lefts) for (float right : rights) {
+            if (left < safe.left || right > safe.right || right - left <= 2 * capacity(lane)) continue;
+            for (float top : tops) for (float bottom : bottoms) {
+                const HudBounds candidate{left, top, right, bottom};
+                if (top < safe.top || bottom > safe.bottom || capacity(candidate) <= capacity(lane)) continue;
+                const bool blocked = std::any_of(std::begin(meters), std::end(meters), [&](HudBounds m) {
+                    return left < m.right && right > m.left && top < m.bottom && bottom > m.top;
+                });
+                if (!blocked) lane = candidate;
+            }
+        }
     }
     radius = std::min(radius, capacity(lane));
     return {place == RadarPlace::BottomLeft ? lane.left + radius : lane.right - radius,
