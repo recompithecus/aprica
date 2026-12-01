@@ -70,10 +70,59 @@ constexpr float radarMargin = 22, radarTopMargin = 28, radarGap = 6;
 constexpr float radarCaptionDepth = 17; // zoom label and shadow
 constexpr float maxRadarShare = .16f;
 
+// GMSE01 standard_1.blo resting envelopes, including the native margins.
+// Width and depth are layout units (600 x 480). The lanes leave room for
+// neighbours even when two different counters are on screen together.
+struct MeterSlot { Dock dock; float width, depth, lane, pivotX, pivotY, oppositeDepth; };
+constexpr MeterSlot meterSlots[] = {
+    {Dock::TopLeft,     211, 174, .34f,   0,   0, 206},
+    {Dock::Top,         224,  96, .32f, 320,   0, 160},
+    {Dock::TopRight,    100, 125, .34f, 640,   0, 320},
+    {Dock::BottomLeft,  283, 103, .26f,   0, 448, 174},
+    {Dock::Bottom,      526,  80, .46f, 320, 448, 192},
+    {Dock::BottomRight, 107, 160, .27f, 640, 448, 125},
+};
+constexpr float maxHudShare = .50f;   // union cannot exceed the sum of its six envelopes
+constexpr float maxGroupShare = .16f;
+constexpr HudLayout sizedHudLayout(int width, float tall, Dock dock, bool twice) {
+    const float regionH = tall * 448;
+    auto p = hudLayout(width, tall, dock);
+    if (!twice) return p;
+
+    const MeterSlot* grow = nullptr;
+    float area = 0;
+    for (const MeterSlot& slot : meterSlots) {
+        const float w = slot.width * 640 / 600, h = slot.depth * 448 / 480;
+        // At short heights keep FLUDD's nozzle and Yoshi UI clear of health.
+        constexpr float rightDepth = (2 * healthBounds.bottom + 2 * (480 - fluddBounds.top) + 6) * 448 / 480;
+        constexpr float fluddDepth = (healthBounds.bottom + 2 * (480 - fluddBounds.top) + 6) * 448 / 480;
+        const bool fits = (slot.dock != Dock::TopRight || regionH >= rightDepth) &&
+                          (slot.dock != Dock::BottomRight || regionH >= fluddDepth) && 2*w <= slot.lane * width && 2*h + slot.oppositeDepth * 448 / 480 <= regionH &&
+                          4*w*h <= maxGroupShare * width * regionH;
+        area += (fits ? 4 : 1) * w*h;
+        if (fits && dock == slot.dock) grow = &slot;
+    }
+    if (!grow || area > maxHudShare * width * tall * 448) return p;
+    p.xScale = 2;
+    p.xOffset -= grow->pivotX;
+    p.yOffset += (224-grow->pivotY) * p.yScale;
+    p.yScale *= 2;
+    return p;
+}
+
+// Convert meter envelopes back through the radar's centred projection.
+constexpr HudBounds radarSpace(HudBounds box, HudLayout p, int width, float tall) {
+    const float dx = (p.xOffset - (width - 640) / 2.f) * 600 / 640;
+    const float dy = (p.yOffset * tall) * 480 / 448;
+    const float sy = p.yScale * tall;
+    return {box.left * p.xScale + dx, (box.top - 240) * sy + 240 + dy,
+            box.right * p.xScale + dx, (box.bottom - 240) * sy + 240 + dy};
+}
+
 // Coordinates are relative to a centred 600 x 480 projection. Reserve the
 // meters' rest envelopes even when invisible, so the radar does not move
 // during the health meter's slide. Spend width before shrinking the radar.
-inline RadarLayout radarLayout(int width, float tall, RadarPlace::Value place, float radius) {
+inline RadarLayout radarLayout(int width, float tall, RadarPlace::Value place, float radius, bool twice = false) {
     const float dx = (width - hudFrameWidth) * .5f * hudCanvasWidth / hudFrameWidth;
     const float dy = (tall - 1) * hudCanvasHeight / 2;
     const HudBounds safe{-dx + radarMargin, radarTopMargin - dy, hudCanvasWidth + dx - radarMargin, hudCanvasHeight + dy - radarMargin};
@@ -82,15 +131,23 @@ inline RadarLayout radarLayout(int width, float tall, RadarPlace::Value place, f
     };
     const float shareArea = maxRadarShare * (hudCanvasWidth + 2 * dx) * (hudCanvasHeight + 2 * dy);
     radius = std::min(radius, (std::sqrt(radarCaptionDepth * radarCaptionDepth + 4 * shareArea) - radarCaptionDepth) / 4);
-    const HudBounds rightGap{safe.left, counterBounds.bottom - dy + radarGap, safe.right, fluddBounds.top + dy - radarGap};
+    const auto reserve = [&](HudBounds box, Dock dock) {
+        return radarSpace(box, sizedHudLayout(width, tall, dock, twice), width, tall);
+    };
+    const auto health = reserve(healthBounds, Dock::TopRight);
+    const auto fludd = reserve(fluddBounds, Dock::BottomRight);
+    const auto counters = reserve(counterBounds, Dock::TopLeft);
+    const auto lives = reserve(livesBounds, Dock::Top);
+    const float top = (twice ? std::max({health.bottom, counters.bottom, lives.bottom}) : counterBounds.bottom - dy) + radarGap;
+    const HudBounds rightGap{safe.left, top, safe.right, fludd.top - radarGap};
     HudBounds lane = rightGap;
     if (place == RadarPlace::BottomLeft) {
         // Clear the top-left counters and the red-coin band as well.
-        lane = {safe.left, counterBounds.bottom - dy + radarGap, fluddBounds.left + dx - radarGap, safe.bottom - 81};
+        lane = {safe.left, top, fludd.left - radarGap, safe.bottom - 81};
     } else if (place == RadarPlace::Beside) {
-        lane = {safe.left, counterBounds.bottom - dy + radarGap, std::min(healthBounds.left, fluddBounds.left) + dx - radarGap, fluddBounds.top + dy - radarGap};
+        lane = {safe.left, top, std::min(health.left, fludd.left) - radarGap, fludd.top - radarGap};
     } else if (capacity(rightGap) < radius) {
-        const HudBounds inset{safe.left, rightGap.top, fluddBounds.left + dx - radarGap, safe.bottom};
+        const HudBounds inset{safe.left, rightGap.top, fludd.left - radarGap, safe.bottom};
         if (capacity(inset) > capacity(rightGap)) lane = inset;
     }
     radius = std::min(radius, capacity(lane));
