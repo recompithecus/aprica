@@ -1,6 +1,7 @@
 #include "gx_hud_layout.h"
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
 
 using namespace gx;
 
@@ -10,7 +11,8 @@ static bool overlaps(HudBounds a, HudBounds b) {
 
 // Also emits the same resting envelopes the renderer uses, for offline review.
 int main(int argc, char** argv) {
-    for (int i = 1; i < argc; ++i) {
+    const bool twice = argc > 1 && std::string_view(argv[1]) == "double";
+    for (int i = twice ? 2 : 1; i < argc; ++i) {
         int w, h;
         if (std::sscanf(argv[i], "%dx%d", &w, &h) != 2 || w <= 0 || h <= 0) return 1;
         const auto view = windowView(w, h);
@@ -22,10 +24,8 @@ int main(int argc, char** argv) {
                    b.top >= -dy - .001f && b.bottom <= hudCanvasHeight + dy + .001f;
         };
         const auto dock = [&](HudBounds b, Dock side) {
-            const auto p = hudLayout(width, view.tall, side);
-            const float x = p.xOffset * hudCanvasWidth / hudFrameWidth - dx;
-            const float y = p.yOffset / p.yScale * hudCanvasHeight / hudFrameHeight;
-            return HudBounds{b.left * p.xScale + x, b.top + y, b.right * p.xScale + x, b.bottom + y};
+            const auto p = sizedHudLayout(width, view.tall, side, twice);
+            return radarSpace(b, p, width, view.tall);
         };
         const auto emit = [&](const char* name, HudBounds b) {
             if (!onScreen(b)) std::abort();
@@ -43,10 +43,10 @@ int main(int argc, char** argv) {
         for (auto place : {RadarPlace::Corner, RadarPlace::Yield, RadarPlace::Beside, RadarPlace::Below, RadarPlace::BottomLeft}) {
             for (int pct = 40; pct <= 250; ++pct) {
                 const float want = .6f * pct;
-                const auto p = radarLayout(width, view.tall, place, want);
+                const auto p = radarLayout(width, view.tall, place, want, twice);
                 const HudBounds radar{p.x - p.radius, p.y - p.radius,
                                       p.x + p.radius, p.y + p.radius + radarCaptionDepth};
-                if (p.radius < 24 || p.radius > want || !onScreen(radar) || overlaps(health, radar) ||
+                if (p.radius <= 0 || (!twice && p.radius < 24) || p.radius > want || !onScreen(radar) || overlaps(health, radar) ||
                     overlaps(fludd, radar) || overlaps(lives, radar) || overlaps(counters, radar)) {
                     std::fprintf(stderr, "%s: radar placement %d at %d%% overlaps the HUD or does not fit\n", argv[i], place, pct);
                     return 1;

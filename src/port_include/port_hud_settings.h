@@ -12,6 +12,7 @@ extern "C" {
 // The parts (PORT_HUD_*, port_ext.h) the page hides now: 0 while Hide HUD is off. The game's
 // HUD (ext/core/game/port_hud.cpp) asks it every draw.
 unsigned port_hud_settings_mask(void);
+int port_hud_settings_double(void);
 // The HUD_TOGGLE key (H by default, platform/pad/pad.cpp): flips Hide HUD, and keeps it.
 void port_hud_settings_toggle(void);
 

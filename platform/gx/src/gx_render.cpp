@@ -115,7 +115,7 @@ static float splitY(float y) { return s_split.on ? s_split.y + y * s_split.sy : 
 // mapping (the whole width stays whole), then a split view's part of the
 // frame, each rounded out to whole EFB pixels.
 static void scissorColumns(int& left, int& sw, const XMap& m, bool goTrailClip = false) {
-    if (s_efbW != EFB_W) {
+    if (s_efbW != EFB_W || m.a != 1) {
         if (goTrailClip) {
             const int right = std::clamp<int>(left + sw, 0, EFB_W);
             left = std::clamp<int>(left, 0, EFB_W) + s_ox;
@@ -145,6 +145,7 @@ static bool s_wide2D = false;     // GXPC_SetWide2D: 2D the game laid out past t
 // screen-sized containers), with everything in it (GXPC_HudPaneBegin), or
 // else a draw on its own.
 // Keep the legacy horizontal choice and index for existing preferences.
+static bool s_doubleHud;
 static HudPosition s_hudPosition = HudPosition::Centre;
 static bool s_hudEdges = false, s_hud = false, s_radarHud = false;
 static Dock s_dock = Dock::None, s_manualDock = Dock::None;
@@ -2427,7 +2428,9 @@ static XMap drawXMap() {
         (m.a != s_stretch || m.clip != 1.0f)) m.yScale = 1.0f / s_tall;
     const auto dock = s_manualDock == Dock::None ? s_dock : s_manualDock;
     if (s_radarHud || (dock != Dock::None && !s_wide2D && !s_stretch2D)) {
-        const auto layout = hudLayout(s_efbW, s_tall, s_radarHud ? Dock::None : dock);
+        const bool doubleMeter = s_doubleHud && screenEdgeHud() && s_hud && !s_radarHud &&
+                                 s_menuScreen == MenuScreen::None && s_manualDock == Dock::None;
+        const auto layout = sizedHudLayout(s_efbW, s_tall, s_radarHud ? Dock::None : dock, doubleMeter);
         m.a = layout.xScale;
         m.clip = 1;
         m.b = layout.xOffset;
@@ -3607,6 +3610,10 @@ void GXPC_GetLastFrameStats(GXPCStats* out) {
     out->textureUploads = g_statTexUploads;
 }
 
+void GXPC_SetHudDouble(int on) {
+    if (s_doubleHud != (on != 0)) { flushBatch(); s_doubleHud = on != 0; }
+}
+
 void GXPC_SetHud(int on) {
     if ((!s_hudEdges && !s_windowFormat && !screenEdgeHud()) || s_hud == (on != 0)) return;
     flushBatch();
@@ -3716,7 +3723,7 @@ void GXPC_MenuPieceEnd() {
 
 bool GXPC_RadarBegin(RadarPlace::Value place, float radius, RadarLayout* layout) {
     if (!s_hud || !screenEdgeHud()) return false;
-    *layout = radarLayout(s_efbW, s_tall, place, radius);
+    *layout = radarLayout(s_efbW, s_tall, place, radius, s_doubleHud);
     flushBatch();
     s_radarHud = true;
     return true;
