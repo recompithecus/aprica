@@ -89,9 +89,6 @@ static void load_continue_preference()
 		                      && fgetc(f) == EOF && !ferror(f);
 		fclose(f);
 	}
-	port_continue_pending = port_continue_read_only = continue_preference;
-	if (port_continue_pending)
-		port_skip_intro = 1;
 }
 // SMS_HEAT_HAZE=0 turns off the heat-wave shimmer (patch zzz-heat-haze-01).
 extern "C" int port_heat_haze;
@@ -874,6 +871,7 @@ static const struct {
 	{ "present_filter", "SMS_PRESENT_FILTER" }, // bilinear, sharp, nearest, fsr or nis
 	{ "fsr_mode", "SMS_FSR_MODE" }, // with fsr or nis: native, quality, balanced, performance or ultraperformance
 	{ "skip_movies", "SMS_SKIP_MOVIES" },
+	{ "continue", "SMS_CONTINUE" },
 	{ "skip_intro", "SMS_SKIP_INTRO" }, // straight to the title: no logos or opening movie
 	{ "heat_haze", "SMS_HEAT_HAZE" }, // the heat-wave shimmer, on by default
 	{ "pause_tracker", "SMS_PAUSE_TRACKER" }, // the pause menu's Shine and blue coin tracker, on by default
@@ -943,7 +941,7 @@ static void apply_setting_flags(int argc, char** argv)
 	for (int i = 1; i < argc; ++i) {
 		if (!strcmp(argv[i], "--help")) {
 			puts("Usage: sms [options] [disc image]\n"
-			     "  --help  --headless  --window  --vsync  --vulkan  --opengl  --display-info\n"
+			     "  --help  --continue  --headless  --window  --vsync  --vulkan  --opengl  --display-info\n"
 			     "One-launch settings (override environment and settings.txt):");
 			for (const auto& setting : kSettings)
 				printf("  --%s=value\n", setting.name);
@@ -951,7 +949,7 @@ static void apply_setting_flags(int argc, char** argv)
 		}
 		if (strncmp(argv[i], "--", 2))
 			continue;
-		const char* key = argv[i] + 2;
+		const char* key = !strcmp(argv[i], "--continue") ? "continue=on" : argv[i] + 2;
 		const char* eq = strchr(key, '=');
 		if (!eq)
 			continue; // leave the renderer's switches alone
@@ -961,6 +959,10 @@ static void apply_setting_flags(int argc, char** argv)
 			exit(2);
 		}
 		const char* value = setting_value(eq + 1);
+		if (!strcmp(env, "SMS_CONTINUE") && strcmp(value, "0") && strcmp(value, "1")) {
+			fprintf(stderr, "Invalid setting: %s (use on or off)\n", argv[i]);
+			exit(2);
+		}
 		if (!strcmp(env, "SMS_TEXTURE_PACKS") && !strcmp(value, "1"))
 			value = ""; // the built-in search path, not a directory named 1
 		if (port_setenv(env, value, 1)) {
@@ -1048,6 +1050,11 @@ extern "C" void port_init(int argc, char** argv)
 	if (const char* i = getenv("SMS_SKIP_INTRO"))
 		port_skip_intro = *i && strcmp(i, "0") != 0;
 	load_continue_preference();
+	const char* resume = getenv("SMS_CONTINUE");
+	port_continue_pending = resume ? !strcmp(setting_value(resume), "1") : continue_preference;
+	port_continue_read_only = port_continue_pending;
+	if (port_continue_pending)
+		port_skip_intro = 1;
 	if (const char* p = getenv("SMS_PRECISE_TIMER"))
 		port_set_precise_timer(*p && strcmp(p, "0") != 0 && strcmp(p, "off") != 0);
 	if (port_precise_timer())
