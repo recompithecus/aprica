@@ -833,91 +833,94 @@ static void pick_glx_vendor()
 static const struct {
 	const char* name;
 	const char* env;
+	// Optional safe scalar domain for the private launcher's one-launch surface.
+	// Entries without a domain stay available to the native parser, not Korri.
+	const char* launchSchema;
 } kSettings[] = {
-	{ "texture_packs", "SMS_TEXTURE_PACKS" }, // on (mods/textures), off, or folders
-	{ "texture_pack_mb", "SMS_TEXTURE_PACK_MB" },
-	{ "texture_pack_preload", "SMS_TEXTURE_PACK_PRELOAD" },
-	{ "texture_pack_pending_mb", "SMS_TEXTURE_PACK_PENDING_MB" },
-	{ "texture_pack_upload_mb", "SMS_TEXTURE_PACK_UPLOAD_MB" },
-	{ "shader_warmup", "SMS_GX_SHADER_WARMUP" },
-	{ "hd_cutscenes", "SMS_HD_CUTSCENES" }, // a pack folder (plays without HD textures too); 0 disables
-	{ "eclipse_sunshine_movies", "SMS_ECLIPSE_SUNSHINE_MOVIES" }, // Sunshine disc for Eclipse's movies; 0 for none
-	{ "widescreen", "SMS_WIDESCREEN" },
-	{ "widescreen_hud", "SMS_WIDESCREEN_HUD" }, // centre, edges or screen
-	{ "hud_mode", "SMS_HUD_MODE" }, // normal, hidden or double
-	{ "frame_rate", "SMS_FRAME_RATE" },         // 30, 60 (default), or 120
-	{ "mod", "SMS_MOD" },
-	{ "character", "SMS_CHARACTER" }, // mario (default), or an archive in mods/characters/<id>.szs
-	{ "native_mods", "SMS_NATIVE_MODS" },                   // native mods in mods/ (docs/MODDING.md), on by default
-	{ "native_mods_disabled", "SMS_NATIVE_MODS_DISABLED" }, // ids of native mods to leave out
-	{ "language", "SMS_LANGUAGE" }, // en (default), or any pack in mods/languages/<code>
-	{ "resolution", "SMS_GX_SCALE" },
-	{ "anisotropic", "SMS_ANISO" }, // 0, 2, 4, 8 or 16
-	{ "window_scale", "SMS_WINDOW_SCALE" },
-	{ "vsync", "SMS_VSYNC" },                     // on, off or adaptive
-	{ "precise_timer", "SMS_PRECISE_TIMER" }, // Windows: steadier frame times for a little CPU, off by default
-	{ "fullscreen", "SMS_FULLSCREEN" },           // off, on (desktop) or exclusive
-	{ "fullscreen_mode", "SMS_FULLSCREEN_MODE" }, // WxH@Hz, for exclusive
-	{ "fullscreen_type", "SMS_FULLSCREEN_TYPE" }, // desktop or exclusive: what F11 goes to from a window
-	{ "display", "SMS_DISPLAY" },                 // monitor, 0 = primary
-	{ "renderer", "SMS_GX_BACKEND" },           // opengl (default) or vulkan
-	{ "msaa", "SMS_MSAA" },                     // 0, 2, 4 or 8
-	{ "fxaa", "SMS_FXAA" },
-	{ "sharpen", "SMS_SHARPEN" },               // 0..100
-	{ "brightness", "SMS_GAMMA" },              // 1.0 = unchanged
-	{ "color_space", "SMS_COLOR_SPACE" },       // off (default), ntsc-m, ntsc-j or pal: the TV colours the game was made for
-	{ "game_gamma", "SMS_GAME_GAMMA" },         // off (default), or the CRT's gamma, 2.2 to 2.8 (2.35 NTSC)
-	{ "display_gamma", "SMS_DISPLAY_GAMMA" },   // with game_gamma: srgb (default), or 1.8 to 2.8
-	{ "aspect", "SMS_ASPECT" },                 // keep, stretch or integer
-	{ "present_filter", "SMS_PRESENT_FILTER" }, // bilinear, sharp, nearest, fsr or nis
-	{ "fsr_mode", "SMS_FSR_MODE" }, // with fsr or nis: native, quality, balanced, performance or ultraperformance
-	{ "skip_movies", "SMS_SKIP_MOVIES" },
-	{ "continue", "SMS_CONTINUE" },
-	{ "skip_intro", "SMS_SKIP_INTRO" }, // straight to the title: no logos or opening movie
-	{ "heat_haze", "SMS_HEAT_HAZE" }, // the heat-wave shimmer, on by default
-	{ "pause_tracker", "SMS_PAUSE_TRACKER" }, // the pause menu's Shine and blue coin tracker, on by default
-	{ "auto_save", "SMS_AUTO_SAVE" },   // save by itself after Shines and blue coins, no prompt (ext/autosave), off by default
-	{ "radar", "SMS_RADAR" },           // the radar: the stage around Mario with its Shines and blue coins, off by default
-	{ "radar_zoom", "SMS_RADAR_ZOOM" }, // world units from the radar's centre to its edge (2500, 25 m)
-	{ "radar_size", "SMS_RADAR_SIZE" }, // the radar's size, percent
-	{ "radar_place", "SMS_RADAR_PLACE" }, // how the radar makes room for the life meter: yield, beside, below, bottom_left or corner
-	{ "button_prompts", "SMS_BUTTON_PROMPTS" }, // gamecube, auto, xbox, playstation, steamdeck, nintendo or keyboard
-	{ "button_prompt_pad", "SMS_BUTTON_PROMPT_PAD" }, // with auto: gamecube, xbox, playstation, steamdeck, nintendo, or match the controller
-	{ "nintendo_layout", "SMS_NINTENDO_LAYOUT" }, // controllers are printed like Nintendo's: A right, B bottom
-	{ "button_prompt_dir", "SMS_BUTTON_PROMPT_DIR" }, // the folder of prompt images (<style>.png)
-	{ "hdr", "SMS_HDR" }, // HDR output on Windows, while Windows HDR is on
-	{ "hdr_paper_white", "SMS_HDR_PAPER_WHITE" }, // nits, or auto (Windows' SDR content brightness)
-	{ "hdr_peak", "SMS_HDR_PEAK" }, // nits, or auto (the display's peak, as calibrated)
-	{ "hdr_contrast", "SMS_HDR_CONTRAST" }, // percent, 50 to 150
-	{ "hdr_saturation", "SMS_HDR_SATURATION" }, // percent, 0 to 200
-	{ "hdr_highlights", "SMS_HDR_HIGHLIGHTS" }, // 0 to 100: how far highlights reach toward the peak
-	{ "hdr_copy", "SMS_HDR_COPY" }, // 1: frames reach Direct3D through system memory, not a shared texture
-	{ "audio", "SMS_AUDIO" },
-	{ "volume", "SMS_VOLUME" }, // master volume, 0 to 100
-	{ "music_volume", "SMS_MUSIC_VOLUME" }, // music (the BGM sequences, streams and movies), 0 to 100
-	{ "sfx_volume", "SMS_SFX_VOLUME" },     // sound effects and everything else the game's sound system plays, 0 to 100
-	{ "soft_trigger", "SMS_SOFT_TRIGGER" }, // L_SOFT / R_SOFT press depth, percent
-	{ "stick_deadzone", "SMS_STICK_DEADZONE" }, // controller sticks' dead zone, percent of their travel (15)
-	{ "fludd_trigger", "SMS_FLUDD_TRIGGER" }, // DualSense R2 resistance while Mario has FLUDD, percent (0: off)
-	{ "fps_counter", "SMS_FPS_COUNTER" },
-	{ "overlay", "SMS_OVERLAY" },
-	{ "save_dir", "SMS_SAVE_DIR" },
-	{ "save_state_dir", "SMS_SAVE_STATE_DIR" },
-	{ "disc_image", "SMS_DISC_IMAGE" },
-	{ "camera_invert_x", "SMS_CAMERA_INVERT_X" },
-	{ "camera_invert_y", "SMS_CAMERA_INVERT_Y" },
-	{ "fludd_aim_invert_y", "SMS_FLUDD_AIM_INVERT_Y" }, // control stick up/down aiming FLUDD in place; unset follows camera_invert_y
-	{ "camera_speed", "SMS_CAMERA_SPEED" },           // percent, 100 = the game's own
-	{ "free_camera", "SMS_FREE_CAMERA" },             // no automatic swing back
-	{ "mouse_camera", "SMS_MOUSE_CAMERA" },           // mouse look
-	{ "mouse_sensitivity", "SMS_MOUSE_SENSITIVITY" }, // percent
-	{ "mouse_orbit", "SMS_MOUSE_ORBIT" },             // mouse up/down tilts the camera around Mario
-	{ "close_camera_mouse", "SMS_CLOSE_CAMERA_MOUSE" }, // mouse look turns (and aims in) the Y close-up camera
-	{ "raw_mouse", "SMS_MOUSE_RAW" },                 // raw mouse input; off follows the system's pointer speed
-	{ "cstick_orbit", "SMS_CSTICK_ORBIT" },           // C-stick up/down tilts the camera around Mario
-	{ "background_input", "SMS_BACKGROUND_INPUT" },   // keep input while another window has focus
-	{ "rumble", "SMS_RUMBLE" },                       // controller rumble, on by default
-	{ "rumble_strength", "SMS_RUMBLE_STRENGTH" },     // percent
+	{ "texture_packs", "SMS_TEXTURE_PACKS", R"json({"type":"boolean"})json" }, // on (mods/textures), off, or folders
+	{ "texture_pack_mb", "SMS_TEXTURE_PACK_MB", R"json({"type":"integer","minimum":1,"maximum":8192})json" },
+	{ "texture_pack_preload", "SMS_TEXTURE_PACK_PRELOAD", R"json({"type":"string","enum":["on","off","all"]})json" },
+	{ "texture_pack_pending_mb", "SMS_TEXTURE_PACK_PENDING_MB", R"json({"type":"integer","minimum":1,"maximum":4096})json" },
+	{ "texture_pack_upload_mb", "SMS_TEXTURE_PACK_UPLOAD_MB", R"json({"type":"integer","minimum":0,"maximum":4096})json" },
+	{ "shader_warmup", "SMS_GX_SHADER_WARMUP", R"json({"type":"boolean"})json" },
+	{ "hd_cutscenes", "SMS_HD_CUTSCENES", nullptr }, // a pack folder (plays without HD textures too); 0 disables
+	{ "eclipse_sunshine_movies", "SMS_ECLIPSE_SUNSHINE_MOVIES", nullptr }, // Sunshine disc for Eclipse's movies; 0 for none
+	{ "widescreen", "SMS_WIDESCREEN", R"json({"type":"string","pattern":"^(off|on|window|[1-9][0-9]{0,3}:[1-9][0-9]{0,3}|[1-4](\\.[0-9]{1,6})?)$","description":"off, on (16:9), window, a positive W:H ratio, or a decimal ratio (1–4); the game clamps the effective aspect to 4:3–4:1."})json" },
+	{ "widescreen_hud", "SMS_WIDESCREEN_HUD", R"json({"type":"string","enum":["centre","edges","screen"]})json" }, // centre, edges or screen
+	{ "hud_mode", "SMS_HUD_MODE", R"json({"type":"string","enum":["normal","hidden","double"]})json" }, // normal, hidden or double
+	{ "frame_rate", "SMS_FRAME_RATE", R"json({"type":"integer","enum":[30,60,120]})json" },         // 30, 60 (default), or 120
+	{ "mod", "SMS_MOD", nullptr },
+	{ "character", "SMS_CHARACTER", nullptr }, // mario (default), or an archive in mods/characters/<id>.szs
+	{ "native_mods", "SMS_NATIVE_MODS", nullptr },                   // native mods in mods/ (docs/MODDING.md), on by default
+	{ "native_mods_disabled", "SMS_NATIVE_MODS_DISABLED", nullptr }, // ids of native mods to leave out
+	{ "language", "SMS_LANGUAGE", nullptr }, // en (default), or any pack in mods/languages/<code>
+	{ "resolution", "SMS_GX_SCALE", R"json({"type":"number","minimum":1,"maximum":8})json" },
+	{ "anisotropic", "SMS_ANISO", R"json({"type":"integer","enum":[0,2,4,8,16]})json" }, // 0, 2, 4, 8 or 16
+	{ "window_scale", "SMS_WINDOW_SCALE", R"json({"type":"integer","minimum":1,"maximum":16})json" },
+	{ "vsync", "SMS_VSYNC", R"json({"type":"string","enum":["off","on","adaptive"]})json" },                     // on, off or adaptive
+	{ "precise_timer", "SMS_PRECISE_TIMER", nullptr }, // Windows: steadier frame times for a little CPU, off by default
+	{ "fullscreen", "SMS_FULLSCREEN", R"json({"type":"string","enum":["off","on","exclusive"]})json" },           // off, on (desktop) or exclusive
+	{ "fullscreen_mode", "SMS_FULLSCREEN_MODE", R"json({"type":"string","pattern":"^[1-9][0-9]{0,3}x[1-9][0-9]{0,3}(@[1-9][0-9]{0,2})?$","description":"Exclusive display mode, WIDTHxHEIGHT or WIDTHxHEIGHT@HZ, for example 1920x1080@60."})json" }, // WxH@Hz, for exclusive
+	{ "fullscreen_type", "SMS_FULLSCREEN_TYPE", R"json({"type":"string","enum":["desktop","exclusive"]})json" }, // desktop or exclusive: what F11 goes to from a window
+	{ "display", "SMS_DISPLAY", R"json({"type":"integer","minimum":0,"maximum":255})json" },                 // monitor, 0 = primary
+	{ "renderer", "SMS_GX_BACKEND", R"json({"type":"string","enum":["opengl","vulkan"]})json" },           // opengl (default) or vulkan
+	{ "msaa", "SMS_MSAA", R"json({"type":"integer","enum":[0,2,4,8]})json" },                     // 0, 2, 4 or 8
+	{ "fxaa", "SMS_FXAA", R"json({"type":"boolean"})json" },
+	{ "sharpen", "SMS_SHARPEN", R"json({"type":"number","minimum":0,"maximum":100})json" },               // 0..100
+	{ "brightness", "SMS_GAMMA", R"json({"type":"number","minimum":0.3,"maximum":3})json" },              // 1.0 = unchanged
+	{ "color_space", "SMS_COLOR_SPACE", R"json({"type":"string","enum":["off","ntsc-m","ntsc-j","pal"]})json" },       // off (default), ntsc-m, ntsc-j or pal: the TV colours the game was made for
+	{ "game_gamma", "SMS_GAME_GAMMA", R"json({"type":"string","pattern":"^(off|2\\.[2-7][0-9]{0,5}|2\\.80{0,5})$","description":"off or a decimal from 2.2 to 2.8."})json" },         // off (default), or the CRT's gamma, 2.2 to 2.8 (2.35 NTSC)
+	{ "display_gamma", "SMS_DISPLAY_GAMMA", R"json({"type":"string","pattern":"^(srgb|1\\.[89][0-9]{0,5}|2(\\.[0-7][0-9]{0,5}|\\.80{0,5})?)$","description":"srgb or a decimal from 1.8 to 2.8."})json" },   // with game_gamma: srgb (default), or 1.8 to 2.8
+	{ "aspect", "SMS_ASPECT", R"json({"type":"string","enum":["keep","stretch","integer"]})json" },                 // keep, stretch or integer
+	{ "present_filter", "SMS_PRESENT_FILTER", R"json({"type":"string","enum":["bilinear","sharp","nearest","fsr","nis"]})json" }, // bilinear, sharp, nearest, fsr or nis
+	{ "fsr_mode", "SMS_FSR_MODE", R"json({"type":"string","enum":["native","quality","balanced","performance","ultraperformance"]})json" }, // with fsr or nis: native, quality, balanced, performance or ultraperformance
+	{ "skip_movies", "SMS_SKIP_MOVIES", R"json({"type":"boolean"})json" },
+	{ "continue", "SMS_CONTINUE", R"json({"type":"boolean"})json" },
+	{ "skip_intro", "SMS_SKIP_INTRO", R"json({"type":"boolean"})json" }, // straight to the title: no logos or opening movie
+	{ "heat_haze", "SMS_HEAT_HAZE", R"json({"type":"boolean"})json" }, // the heat-wave shimmer, on by default
+	{ "pause_tracker", "SMS_PAUSE_TRACKER", R"json({"type":"boolean"})json" }, // the pause menu's Shine and blue coin tracker, on by default
+	{ "auto_save", "SMS_AUTO_SAVE", R"json({"type":"boolean"})json" },   // save by itself after Shines and blue coins, no prompt (ext/autosave), off by default
+	{ "radar", "SMS_RADAR", R"json({"type":"boolean"})json" },           // the radar: the stage around Mario with its Shines and blue coins, off by default
+	{ "radar_zoom", "SMS_RADAR_ZOOM", R"json({"type":"number","minimum":500,"maximum":100000})json" }, // world units from the radar's centre to its edge (2500, 25 m)
+	{ "radar_size", "SMS_RADAR_SIZE", R"json({"type":"number","minimum":40,"maximum":250})json" }, // the radar's size, percent
+	{ "radar_place", "SMS_RADAR_PLACE", R"json({"type":"string","enum":["yield","beside","below","bottom_left","corner"]})json" }, // how the radar makes room for the life meter: yield, beside, below, bottom_left or corner
+	{ "button_prompts", "SMS_BUTTON_PROMPTS", R"json({"type":"string","enum":["gamecube","auto","xbox","playstation","steamdeck","nintendo","keyboard"]})json" }, // gamecube, auto, xbox, playstation, steamdeck, nintendo or keyboard
+	{ "button_prompt_pad", "SMS_BUTTON_PROMPT_PAD", R"json({"type":"string","enum":["match","xbox","playstation","steamdeck","nintendo","gamecube"]})json" }, // with auto: gamecube, xbox, playstation, steamdeck, nintendo, or match the controller
+	{ "nintendo_layout", "SMS_NINTENDO_LAYOUT", R"json({"type":"boolean"})json" }, // controllers are printed like Nintendo's: A right, B bottom
+	{ "button_prompt_dir", "SMS_BUTTON_PROMPT_DIR", nullptr }, // the folder of prompt images (<style>.png)
+	{ "hdr", "SMS_HDR", nullptr }, // HDR output on Windows, while Windows HDR is on
+	{ "hdr_paper_white", "SMS_HDR_PAPER_WHITE", nullptr }, // nits, or auto (Windows' SDR content brightness)
+	{ "hdr_peak", "SMS_HDR_PEAK", nullptr }, // nits, or auto (the display's peak, as calibrated)
+	{ "hdr_contrast", "SMS_HDR_CONTRAST", nullptr }, // percent, 50 to 150
+	{ "hdr_saturation", "SMS_HDR_SATURATION", nullptr }, // percent, 0 to 200
+	{ "hdr_highlights", "SMS_HDR_HIGHLIGHTS", nullptr }, // 0 to 100: how far highlights reach toward the peak
+	{ "hdr_copy", "SMS_HDR_COPY", nullptr }, // 1: frames reach Direct3D through system memory, not a shared texture
+	{ "audio", "SMS_AUDIO", R"json({"type":"boolean"})json" },
+	{ "volume", "SMS_VOLUME", R"json({"type":"integer","minimum":0,"maximum":100})json" }, // master volume, 0 to 100
+	{ "music_volume", "SMS_MUSIC_VOLUME", R"json({"type":"integer","minimum":0,"maximum":100})json" }, // music (the BGM sequences, streams and movies), 0 to 100
+	{ "sfx_volume", "SMS_SFX_VOLUME", R"json({"type":"integer","minimum":0,"maximum":100})json" },     // sound effects and everything else the game's sound system plays, 0 to 100
+	{ "soft_trigger", "SMS_SOFT_TRIGGER", R"json({"type":"integer","minimum":5,"maximum":95})json" }, // L_SOFT / R_SOFT press depth, percent
+	{ "stick_deadzone", "SMS_STICK_DEADZONE", R"json({"type":"integer","minimum":0,"maximum":50})json" }, // controller sticks' dead zone, percent of their travel (15)
+	{ "fludd_trigger", "SMS_FLUDD_TRIGGER", R"json({"type":"integer","enum":[0,25,50,75,100]})json" }, // DualSense R2 resistance while Mario has FLUDD, percent (0: off)
+	{ "fps_counter", "SMS_FPS_COUNTER", R"json({"type":"boolean"})json" },
+	{ "overlay", "SMS_OVERLAY", R"json({"type":"boolean"})json" },
+	{ "save_dir", "SMS_SAVE_DIR", nullptr },
+	{ "save_state_dir", "SMS_SAVE_STATE_DIR", nullptr },
+	{ "disc_image", "SMS_DISC_IMAGE", nullptr },
+	{ "camera_invert_x", "SMS_CAMERA_INVERT_X", R"json({"type":"boolean"})json" },
+	{ "camera_invert_y", "SMS_CAMERA_INVERT_Y", R"json({"type":"boolean"})json" },
+	{ "fludd_aim_invert_y", "SMS_FLUDD_AIM_INVERT_Y", R"json({"type":"boolean"})json" }, // control stick up/down aiming FLUDD in place; unset follows camera_invert_y
+	{ "camera_speed", "SMS_CAMERA_SPEED", R"json({"type":"number","minimum":10,"maximum":400})json" },           // percent, 100 = the game's own
+	{ "free_camera", "SMS_FREE_CAMERA", R"json({"type":"boolean"})json" },             // no automatic swing back
+	{ "mouse_camera", "SMS_MOUSE_CAMERA", R"json({"type":"boolean"})json" },           // mouse look
+	{ "mouse_sensitivity", "SMS_MOUSE_SENSITIVITY", R"json({"type":"number","minimum":5,"maximum":1000})json" }, // percent
+	{ "mouse_orbit", "SMS_MOUSE_ORBIT", R"json({"type":"boolean"})json" },             // mouse up/down tilts the camera around Mario
+	{ "close_camera_mouse", "SMS_CLOSE_CAMERA_MOUSE", R"json({"type":"boolean"})json" }, // mouse look turns (and aims in) the Y close-up camera
+	{ "raw_mouse", "SMS_MOUSE_RAW", R"json({"type":"boolean"})json" },                 // raw mouse input; off follows the system's pointer speed
+	{ "cstick_orbit", "SMS_CSTICK_ORBIT", R"json({"type":"boolean"})json" },           // C-stick up/down tilts the camera around Mario
+	{ "background_input", "SMS_BACKGROUND_INPUT", R"json({"type":"boolean"})json" },   // keep input while another window has focus
+	{ "rumble", "SMS_RUMBLE", R"json({"type":"boolean"})json" },                       // controller rumble, on by default
+	{ "rumble_strength", "SMS_RUMBLE_STRENGTH", R"json({"type":"integer","minimum":0,"maximum":200})json" },     // percent
 };
 
 static const char* setting_env(const char* key, size_t length)
@@ -940,6 +943,16 @@ static const char* setting_value(const char* value)
 static void apply_setting_flags(int argc, char** argv)
 {
 	for (int i = 1; i < argc; ++i) {
+		// Build-time metadata query; it neither opens a disc nor starts SDL.
+		if (!strcmp(argv[i], "--korri-launch-options")) {
+			puts("{");
+			for (const auto& setting : kSettings)
+				if (setting.launchSchema)
+					printf("  \"%s\":%s,\n", setting.name, setting.launchSchema);
+			// The useful standalone switch that has no settings.txt equivalent.
+			puts("  \"window\":{\"type\":\"boolean\",\"description\":\"Force windowed rendering instead of headless (not a fullscreen toggle).\"}\n}");
+			exit(0);
+		}
 		if (!strcmp(argv[i], "--help")) {
 			puts("Usage: sms [options] [disc image]\n"
 			     "  --help  --continue  --headless  --window  --vsync  --vulkan  --opengl  --display-info\n"
