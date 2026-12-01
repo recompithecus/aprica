@@ -2429,7 +2429,8 @@ static XMap drawXMap() {
     const auto dock = s_manualDock == Dock::None ? s_dock : s_manualDock;
     if (s_radarHud || (dock != Dock::None && !s_wide2D && !s_stretch2D)) {
         const bool doubleMeter = s_doubleHud && screenEdgeHud() && s_hud && !s_radarHud &&
-                                 s_menuScreen == MenuScreen::None && s_manualDock == Dock::None;
+                                 (s_menuScreen == MenuScreen::None || s_menuScreen == MenuScreen::GameplayHud) &&
+                                 s_manualDock == Dock::None;
         const auto layout = sizedHudLayout(s_efbW, s_tall, s_radarHud ? Dock::None : dock, doubleMeter);
         m.a = layout.xScale;
         m.clip = 1;
