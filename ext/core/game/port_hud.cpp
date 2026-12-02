@@ -13,6 +13,7 @@
 // they change are not made while it is hidden (zzzzz-ext-23-hud-draw, port_hud_hidden).
 #include "port_ext.h"
 #include "port_hud_settings.h"
+extern "C" void GXPC_SetHudDouble(int on);
 
 #include <GC2D/BoundPane.hpp>
 #include <GC2D/ExPane.hpp>
@@ -93,6 +94,8 @@ void before(TGCConsole2* c)
 	s_count     = 0;
 	s_tankSaved = false;
 	const unsigned mask = hiddenNow(); // every owner's, and the settings page's
+	// Pause has its own chrome and keeps the normal HUD as a backdrop.
+	GXPC_SetHudDouble(port_hud_settings_double() && !pauseMenu());
 
 	// every draw of its counter, hidden or not: a sparkle shown again when
 	// its counter is
