@@ -923,6 +923,47 @@ static const struct {
 	{ "rumble_strength", "SMS_RUMBLE_STRENGTH", R"json({"type":"integer","minimum":0,"maximum":200})json" },     // percent
 };
 
+// Standalone flags for controls outside kSettings. These are not part of the
+// settings.txt alias table or of the launcher metadata query.
+static const struct {
+	const char* name;
+	const char* env;
+	const char* usage;
+} kLaunchControls[] = {
+	{ "window_size", "SMS_WINDOW_SIZE", "WIDTHxHEIGHT" },
+	{ "audio_out", "SMS_AUDIO_OUT", "sdl|null" },
+	{ "audio_swap", "SMS_AUDIO_SWAP", "on|off" },
+	{ "bindings", "SMS_BINDINGS", "FILE" },
+	{ "close_camera_cstick", "SMS_CLOSE_CAMERA_CSTICK", "on|off" },
+	{ "gc_adapter", "SMS_GC_ADAPTER", "VID:PID" },
+	{ "no_gc_adapter", "SMS_NO_GC_ADAPTER", "on|off" },
+	{ "mario_look", "SMS_MARIO_LOOK", "DIR|off" },
+	{ "mario_shirt", "SMS_MARIO_SHIRT", "on|off" },
+	{ "mario_sunglasses", "SMS_MARIO_SUNGLASSES", "on|off" },
+	{ "coop", "SMS_COOP", "on|off" },
+	{ "coop_split", "SMS_COOP_SPLIT", "side-by-side|stacked" },
+	{ "coop_character", "SMS_COOP_CHARACTER", "ID" },
+	{ "coop_look", "SMS_COOP_LOOK", "COLORS|off" },
+	{ "mario_paint", "SMS_MARIO_PAINT", "DIR|off" },
+	{ "multiplayer", "SMS_MULTIPLAYER", "host|join|off" },
+	{ "multiplayer_address", "SMS_MULTIPLAYER_ADDRESS", "HOST[:PORT]" },
+	{ "multiplayer_port", "SMS_MULTIPLAYER_PORT", "1..65535" },
+	{ "multiplayer_name", "SMS_MULTIPLAYER_NAME", "NAME" },
+	{ "multiplayer_max_players", "SMS_MULTIPLAYER_MAX_PLAYERS", "2..8" },
+	{ "multiplayer_timeout", "SMS_MULTIPLAYER_TIMEOUT", "SECONDS" },
+	{ "multiplayer_names", "SMS_MULTIPLAYER_NAMES", "on|off" },
+	{ "multiplayer_status", "SMS_MULTIPLAYER_STATUS", "on|off" },
+	{ "multiplayer_collision", "SMS_MULTIPLAYER_COLLISION", "on|off" },
+	{ "multiplayer_look", "SMS_MULTIPLAYER_LOOK", "COLORS|off" },
+	{ "hud_hide_coins", "SMS_HUD_HIDE_COINS", "on|off" },
+	{ "hud_hide_shines", "SMS_HUD_HIDE_SHINES", "on|off" },
+	{ "hud_hide_blue_coins", "SMS_HUD_HIDE_BLUE_COINS", "on|off" },
+	{ "hud_hide_health", "SMS_HUD_HIDE_HEALTH", "on|off" },
+	{ "hud_hide_water", "SMS_HUD_HIDE_WATER", "on|off" },
+	{ "hud_hide_lives", "SMS_HUD_HIDE_LIVES", "on|off" },
+	{ "hud_hide_red_coins", "SMS_HUD_HIDE_RED_COINS", "on|off" },
+};
+
 static const char* setting_env(const char* key, size_t length)
 {
 	for (const auto& setting : kSettings)
@@ -938,6 +979,58 @@ static const char* setting_value(const char* value)
 	if (!strcmp(value, "off") || !strcmp(value, "no") || !strcmp(value, "false"))
 		return "0";
 	return value;
+}
+
+static bool decimal_in_range(const char* value, long lo, long hi)
+{
+	if (!*value || value[strspn(value, "0123456789")])
+		return false;
+	const long n = strtol(value, NULL, 10);
+	return n >= lo && n <= hi;
+}
+
+static const char* launch_control_value(const char* usage, const char* value)
+{
+	if (!strcmp(usage, "on|off")) {
+		const char* bit = setting_value(value);
+		return !strcmp(bit, "0") || !strcmp(bit, "1") ? bit : NULL;
+	}
+	if (!strcmp(usage, "WIDTHxHEIGHT")) {
+		const size_t width = strspn(value, "0123456789");
+		if (!width || width > 5 || value[width] != 'x' ||
+		    !decimal_in_range(value + width + 1, 240, 16384))
+			return NULL;
+		const long w = strtol(value, NULL, 10);
+		return w >= 320 && w <= 16384 ? value : NULL;
+	}
+	if (!strcmp(usage, "VID:PID")) {
+		const char* hex = "0123456789abcdefABCDEF";
+		return strlen(value) == 9 && strspn(value, hex) == 4 && value[4] == ':' &&
+		       strspn(value + 5, hex) == 4 ? value : NULL;
+	}
+	if (!strcmp(usage, "1..65535"))
+		return decimal_in_range(value, 1, 65535) ? value : NULL;
+	if (!strcmp(usage, "2..8"))
+		return decimal_in_range(value, 2, 8) ? value : NULL;
+	if (!strcmp(usage, "SECONDS")) {
+		char* end;
+		const double n = strtod(value, &end);
+		return !*end && n > 1 && n <= 3600 ? value : NULL;
+	}
+	if (!strcmp(usage, "DIR|off") || !strcmp(usage, "COLORS|off"))
+		return !strcmp(value, "off") ? "" : value;
+	if (strchr(usage, '|')) { // exact enum token, not a prefix
+		const size_t n = strlen(value);
+		for (const char* item = usage; ; ) {
+			const size_t len = strcspn(item, "|");
+			if (n == len && !strncmp(value, item, n))
+				return value;
+			if (!item[len])
+				return NULL;
+			item += len + 1;
+		}
+	}
+	return value; // asset paths, character IDs and names use their native consumers
 }
 
 static void apply_setting_flags(int argc, char** argv)
@@ -959,6 +1052,9 @@ static void apply_setting_flags(int argc, char** argv)
 			     "One-launch settings (override environment and settings.txt):");
 			for (const auto& setting : kSettings)
 				printf("  --%s=value\n", setting.name);
+			puts("Additional standalone controls (see docs/CLI.md):");
+			for (const auto& control : kLaunchControls)
+				printf("  --%s=%s\n", control.name, control.usage);
 			exit(0);
 		}
 		if (strncmp(argv[i], "--", 2))
@@ -968,6 +1064,35 @@ static void apply_setting_flags(int argc, char** argv)
 		if (!eq)
 			continue; // leave the renderer's switches alone
 		const char* env = setting_env(key, eq - key);
+		if (!env && eq[1]) {
+			bool applied = false;
+			for (const auto& control : kLaunchControls) {
+				if (strlen(control.name) != size_t(eq - key) || strncmp(control.name, key, eq - key))
+					continue;
+				const char* value = launch_control_value(control.usage, eq + 1);
+				if (!value) {
+					fprintf(stderr, "Invalid setting: --%s (use %s)\n", control.name, control.usage);
+					exit(2);
+				}
+				// Even SMS_NO_GC_ADAPTER=0 has always disabled the native reader:
+				// the CLI's off must remove the variable, not change that rule.
+				const int result = !strcmp(control.env, "SMS_NO_GC_ADAPTER") && !strcmp(value, "0")
+#ifdef _WIN32
+				    ? _putenv_s(control.env, "")
+#else
+				    ? unsetenv(control.env)
+#endif
+				    : port_setenv(control.env, value, 1);
+				if (result) {
+					fprintf(stderr, "Could not apply --%s\n", control.name);
+					exit(2);
+				}
+				applied = true;
+				break;
+			}
+			if (applied)
+				continue;
+		}
 		if (!env || !eq[1]) {
 			fprintf(stderr, "Invalid setting: %s (see --help)\n", argv[i]);
 			exit(2);
@@ -1051,6 +1176,8 @@ static void load_settings()
 extern "C" void sms_server_init(int argc, char** argv);
 #endif
 
+extern "C" void port_coop_configure();
+
 extern "C" void port_init(int argc, char** argv)
 {
 #ifdef SMS_SERVER_BUILD
@@ -1058,6 +1185,7 @@ extern "C" void port_init(int argc, char** argv)
 #endif
 	load_settings();
 	apply_setting_flags(argc, argv);
+	port_coop_configure();
 	pick_glx_vendor();
 	if (const char* m = getenv("SMS_SKIP_MOVIES"))
 		port_skip_movies = *m && strcmp(m, "0") != 0;
