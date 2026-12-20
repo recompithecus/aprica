@@ -2228,30 +2228,33 @@ CPolarSubCamera* port_coop_pad_camera(const TMarioGamePad* pad)
 namespace {
 
 struct Register {
-	Register()
-	{
-		// on unless SMS_COOP=0, and never in an online game (SMS_MULTIPLAYER)
-		const char* e  = getenv("SMS_COOP");
-		const char* mp = getenv("SMS_MULTIPLAYER");
-		s_wanted       = !(e && *e && !strcmp(e, "0")) && !(mp && *mp && strcmp(mp, "0") && strcmp(mp, "off"));
-		if (!s_wanted)
-			return;
-		const char* layout = getenv("SMS_COOP_SPLIT");
-		s_layout           = layout && (!strcmp(layout, "stacked") || !strcmp(layout, "horizontal")) ? 1 : 0;
-		memset(&s_extension, 0, sizeof s_extension);
-		s_extension.name                = "coop";
-		s_extension.frame               = frame;
-		s_extension.afterMovement       = afterMovement;
-		s_extension.stageSetup          = stageSetup;
-		s_extension.padRead             = padRead;
-		s_extension.objectMove          = objectMove;
-		s_extension.allowSaveStates     = allowSaveStates;
-		s_extension.saveStatesOffReason = saveStatesOffReason;
-		s_extension.sceneLoaded         = sceneLoaded;
-		s_extension.drawStage           = drawStage;
-		s_extension.sound               = soundHook;
-		port_ext_register(&s_extension);
-	}
+	Register() { port_ext_register(&s_extension); }
 } s_register;
 
 } // namespace
+
+// Keep the extension's dispatch order, but do not inspect launch settings
+// in its static constructor: argv and settings.txt are not available then.
+extern "C" void port_coop_configure()
+{
+	// on unless SMS_COOP=0, and never in an online game (SMS_MULTIPLAYER)
+	const char* e  = getenv("SMS_COOP");
+	const char* mp = getenv("SMS_MULTIPLAYER");
+	s_wanted       = !(e && *e && !strcmp(e, "0")) && !(mp && *mp && strcmp(mp, "0") && strcmp(mp, "off"));
+	if (!s_wanted)
+		return;
+	const char* layout = getenv("SMS_COOP_SPLIT");
+	s_layout           = layout && (!strcmp(layout, "stacked") || !strcmp(layout, "horizontal")) ? 1 : 0;
+	memset(&s_extension, 0, sizeof s_extension);
+	s_extension.name                = "coop";
+	s_extension.frame               = frame;
+	s_extension.afterMovement       = afterMovement;
+	s_extension.stageSetup          = stageSetup;
+	s_extension.padRead             = padRead;
+	s_extension.objectMove          = objectMove;
+	s_extension.allowSaveStates     = allowSaveStates;
+	s_extension.saveStatesOffReason = saveStatesOffReason;
+	s_extension.sceneLoaded         = sceneLoaded;
+	s_extension.drawStage           = drawStage;
+	s_extension.sound               = soundHook;
+}
