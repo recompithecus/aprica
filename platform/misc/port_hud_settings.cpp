@@ -30,14 +30,21 @@ namespace {
 
 struct Part {
     const char* key;  // in hud.txt
+    const char* env;  // effective part for this launch
     unsigned bit;     // PORT_HUD_*
 };
 const Part kParts[] = {
-    {"coins", PORT_HUD_COINS},   {"shines", PORT_HUD_SHINES}, {"blue_coins", PORT_HUD_BLUE_COINS},
-    {"health", PORT_HUD_HEALTH}, {"water", PORT_HUD_WATER},   {"lives", PORT_HUD_LIVES},
-    {"red_coins", PORT_HUD_RED_COINS},
+    {"coins", "SMS_HUD_HIDE_COINS", PORT_HUD_COINS},
+    {"shines", "SMS_HUD_HIDE_SHINES", PORT_HUD_SHINES},
+    {"blue_coins", "SMS_HUD_HIDE_BLUE_COINS", PORT_HUD_BLUE_COINS},
+    {"health", "SMS_HUD_HIDE_HEALTH", PORT_HUD_HEALTH},
+    {"water", "SMS_HUD_HIDE_WATER", PORT_HUD_WATER},
+    {"lives", "SMS_HUD_HIDE_LIVES", PORT_HUD_LIVES},
+    {"red_coins", "SMS_HUD_HIDE_RED_COINS", PORT_HUD_RED_COINS},
 };
 
+unsigned s_partOverride;  // which bits have a launch override
+unsigned s_partValue;
 bool s_loaded;
 int s_hide;                            // Hide HUD
 bool s_double;                         // shown size, retained while hidden
@@ -94,6 +101,12 @@ FILE* openHud(const char* mode) {
 void load() {
     if (s_loaded) return;
     s_loaded = true;
+    for (const Part& p : kParts) {
+        const char* value = getenv(p.env);
+        if (!value || (strcmp(value, "0") && strcmp(value, "1"))) continue;
+        s_partOverride |= p.bit;
+        if (*value == '1') s_partValue |= p.bit;
+    }
     if (const char* mode = getenv("SMS_HUD_MODE")) {
         if (!strcmp(mode, "normal")) s_override = 0;
         if (!strcmp(mode, "hidden")) s_override = 1;
@@ -158,15 +171,19 @@ int hideSet(int v) {
     return 1;
 }
 
+unsigned effectiveParts() { return (s_parts & ~s_partOverride) | s_partValue; }
+
 // One get and set per part: the table wants plain functions.
 template <int N>
 int partGet() {
     load();
-    return (s_parts & kParts[N].bit) ? 1 : 0;
+    return (effectiveParts() & kParts[N].bit) ? 1 : 0;
 }
 template <int N>
 int partSet(int v) {
     load();
+    s_partOverride &= ~kParts[N].bit;
+    s_partValue &= ~kParts[N].bit;
     s_parts = v ? s_parts | kParts[N].bit : s_parts & ~kParts[N].bit;
     save();
     return 1;
@@ -212,7 +229,7 @@ unsigned port_hud_settings_mask(void) {
     load();
     const int mode = hideGet();
 
-    return mode == 1 ? s_parts : 0;
+    return mode == 1 ? effectiveParts() : 0;
 }
 
 void port_hud_settings_toggle(void) {
