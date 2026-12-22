@@ -25,6 +25,7 @@
 
 extern "C" void port_log(const char* fmt, ...);
 
+
 namespace {
 
 struct Part {
@@ -39,6 +40,8 @@ const Part kParts[] = {
 
 bool s_loaded;
 int s_hide;                            // Hide HUD
+bool s_double;                         // shown size, retained while hidden
+int s_override = -1;                   // one launch, never serialized
 unsigned s_parts = PORT_HUD_COINS | PORT_HUD_SHINES | PORT_HUD_BLUE_COINS | PORT_HUD_HEALTH | PORT_HUD_WATER
                    | PORT_HUD_LIVES | PORT_HUD_RED_COINS;  // the parts it hides: all, until chosen
 
@@ -91,6 +94,11 @@ FILE* openHud(const char* mode) {
 void load() {
     if (s_loaded) return;
     s_loaded = true;
+    if (const char* mode = getenv("SMS_HUD_MODE")) {
+        if (!strcmp(mode, "normal")) s_override = 0;
+        if (!strcmp(mode, "hidden")) s_override = 1;
+        if (!strcmp(mode, "double")) s_override = 2;
+    }
 #ifdef _WIN32
     FILE* f = openHud(L"r");
 #else
@@ -102,6 +110,7 @@ void load() {
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || sscanf(line, " %63[a-z_] = %d", key, &value) != 2) continue;
         if (!strcmp(key, "hide")) s_hide = value != 0;
+        if (!strcmp(key, "double")) s_double = value != 0;
         for (const Part& p : kParts)
             if (!strcmp(key, p.key)) s_parts = value ? s_parts | p.bit : s_parts & ~p.bit;
     }
@@ -124,7 +133,7 @@ void save() {
     }
     fprintf(f, "# The game's HUD (the pause menu's Settings, HUD). 1 on, 0 off.\n");
     fprintf(f, "# hide hides the parts that are 1 below it; the HUD_TOGGLE key (H) flips it.\n");
-    fprintf(f, "hide = %d\n", s_hide);
+    fprintf(f, "hide = %d\ndouble = %d\n", s_hide, int(s_double));
     for (const Part& p : kParts) fprintf(f, "%s = %d\n", p.key, (s_parts & p.bit) ? 1 : 0);
     fclose(f);
 }
@@ -133,13 +142,18 @@ void save() {
 int offOnCount() { return 2; }
 const char* offOnName(int i) { return i ? "On" : "Off"; }
 
+int modeCount() { return 3; }
+const char* modeName(int i) { return i == 2 ? "Double" : i == 1 ? "Hidden" : "Normal"; }
 int hideGet() {
     load();
-    return s_hide;
+    return s_override >= 0 ? s_override : s_hide ? 1 : s_double ? 2 : 0;
 }
 int hideSet(int v) {
     load();
-    s_hide = v != 0;
+    if (v < 0 || v >= modeCount()) return 0;
+    s_override = -1;
+    s_hide = v == 1;
+    if (!s_hide) s_double = v == 2;
     save();
     return 1;
 }
@@ -160,9 +174,9 @@ int partSet(int v) {
 
 // Names and hints: plain letters, digits, spaces and . , - ( ) ' only (port_settings.h).
 const PortSetting kHudSettings[] = {
-    {nullptr, PORT_SETTINGS_PAGE_HUD, 10, "Hide HUD",
-     "Hides the parts switched on below. The H key switches it while playing.", 0, nullptr,
-     offOnCount, offOnName, hideGet, hideSet},
+    {nullptr, PORT_SETTINGS_PAGE_HUD, 10, "HUD Mode",
+     "Double needs Screen edges (Display) and room. H hides or shows the HUD.", 0, nullptr,
+     modeCount, modeName, hideGet, hideSet},
     {nullptr, PORT_SETTINGS_PAGE_HUD, 20, "Hide Coin Counter",
      "With Hide HUD, the coin counter and its sparkle.", 0, nullptr, offOnCount, offOnName, partGet<0>,
      partSet<0>},
@@ -192,13 +206,21 @@ const PortSetting* port_hud_settings(int* count) {
     return kHudSettings;
 }
 
+int port_hud_settings_double(void) { return hideGet() == 2; }
+
 unsigned port_hud_settings_mask(void) {
     load();
-    return s_hide ? s_parts : 0;
+    const int mode = hideGet();
+
+    return mode == 1 ? s_parts : 0;
 }
 
 void port_hud_settings_toggle(void) {
     load();
+    if (s_override >= 0) {
+        s_override = s_override == 1 ? (s_double ? 2 : 0) : 1;
+        return;
+    }
     s_hide = !s_hide;
     save();
     port_log("[hud] %s (HUD_TOGGLE)\n", s_hide ? "hidden" : "shown");

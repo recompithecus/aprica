@@ -28,6 +28,9 @@ widescreen = on
 # HUD position: centre (default), edges (legacy horizontal placement),
 # or screen (dock gameplay HUD groups and menu chrome at normal size).
 # widescreen_hud = centre
+# normal, hidden or double; unset to use the saved HUD page. Double needs
+# widescreen_hud = screen (HUD Position: Screen edges) and room to fit.
+# hud_mode = normal
 
 # Frame rate for the title, file select, episode select and stages: 30 (GameCube
 # native), 60 (port default), or 120. The boot logos and movies stay at 30. Higher rates need more GPU performance;
